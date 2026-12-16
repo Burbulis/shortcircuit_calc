@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Short-Circuit Fault Locator</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    body {
+      background-color: #f0f2f5;
+      color: #1f2937;
+      display: flex;
+      justify-content: center;
+      padding: 20px;
+      margin: 0;
+    }
+    .card {
+      background: #ffffff;
+      max-width: 480px;
+      width: 100%;
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    }
+    h2 {
+      margin-top: 0;
+      font-size: 20px;
+      color: #111827;
+      border-bottom: 1px solid #e5e7eb;
+      padding-bottom: 12px;
+    }
+    .field {
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 500;
+      margin-bottom: 5px;
+      color: #374151;
+    }
+    .hint {
+      font-size: 12px;
+      color: #6b7280;
+      font-weight: 400;
+    }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      font-size: 16px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus, select:focus {
+      border-color: #2563eb;
+    }
+    button {
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #ffffff;
+      background-color: #2563eb;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      margin-top: 8px;
+      transition: background-color 0.2s;
+    }
+    button:hover {
+      background-color: #1d4ed8;
+    }
+    .result {
+      margin-top: 20px;
+      padding: 16px;
+      background-color: #eff6ff;
+      border-left: 4px solid #2563eb;
+      border-radius: 6px;
+      display: none;
+    }
+    .result p {
+      margin: 6px 0;
+      font-size: 15px;
+    }
+    .result .main-val {
+      font-size: 18px;
+      font-weight: 700;
+      color: #1e3a8a;
+    }
+    .error {
+      color: #dc2626;
+      background-color: #fef2f2;
+      border-left-color: #dc2626;
+    }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h2>Short-Circuit Fault Locator</h2>
+
+  <div class="field">
+    <label for="preset">ABC Cable Preset (sets R? and X?):</label>
+    <select id="preset" onchange="applyPreset()">
+      <option value="16" selected>ABC 16 mm? (R? = 1.91, X? = 0.086)</option>
+      <option value="25">ABC 25 mm? (R? = 1.20, X? = 0.081)</option>
+      <option value="35">ABC 35 mm? (R? = 0.868, X? = 0.079)</option>
+      <option value="50">ABC 50 mm? (R? = 0.641, X? = 0.077)</option>
+      <option value="custom">Custom values</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="ikz">Short-Circuit Current, Isc (A)</label>
+    <input type="number" id="ikz" value="280" step="any" placeholder="e.g. 280">
+  </div>
+
+  <div class="field">
+    <label for="ukz">Fault Voltage, Uf (V) <span class="hint">— at feeder busbar</span></label>
+    <input type="number" id="ukz" value="220" step="any" placeholder="e.g. 220">
+  </div>
+
+  <div class="field">
+    <label for="span">Pole Span / Spacing (m)</label>
+    <input type="number" id="span" value="9" step="any" placeholder="e.g. 9">
+  </div>
+
+  <div class="field">
+    <label for="r0">Specific Resistance, R? (Ohm/km)</label>
+    <input type="number" id="r0" value="1.91" step="any">
+  </div>
+
+  <div class="field">
+    <label for="x0">Specific Reactance, X? (Ohm/km)</label>
+    <input type="number" id="x0" value="0.086" step="any">
+  </div>
+
+  <button onclick="calculateFault()">Calculate Fault Location</button>
+
+  <div id="resultBox" class="result"></div>
+</div>
+
+<script>
+  const cablePresets = {
+    "16": { r0: 1.91, x0: 0.086 },
+    "25": { r0: 1.20, x0: 0.081 },
+    "35": { r0: 0.868, x0: 0.079 },
+    "50": { r0: 0.641, x0: 0.077 }
+  };
+
+  function applyPreset() {
+    const val = document.getElementById("preset").value;
+    if (cablePresets[val]) {
+      document.getElementById("r0").value = cablePresets[val].r0;
+      document.getElementById("x0").value = cablePresets[val].x0;
+    }
+  }
+
+  function calculateFault() {
+    const ikz = parseFloat(document.getElementById("ikz").value);
+    const ukz = parseFloat(document.getElementById("ukz").value);
+    const span = parseFloat(document.getElementById("span").value);
+    const r0 = parseFloat(document.getElementById("r0").value);
+    const x0 = parseFloat(document.getElementById("x0").value);
+    const resultBox = document.getElementById("resultBox");
+
+    resultBox.style.display = "block";
+
+    if ([ikz, ukz, span, r0, x0].some(v => isNaN(v) || v <= 0)) {
+      resultBox.className = "result error";
+      resultBox.innerHTML = "<p>Error: Please enter valid positive numbers in all fields.</p>";
+      return;
+    }
+
+    resultBox.className = "result";
+
+    // Total measured phase-to-neutral loop impedance (Ohm)
+    const zTotal = ukz / ikz;
+
+    // Specific impedance per 1 km of conductor (Ohm/km)
+    const z0Wire = Math.sqrt(r0 * r0 + x0 * x0);
+
+    // Loop impedance per 1 meter (2 conductors: phase + neutral)
+    const zLoopPerMeter = (2 * z0Wire) / 1000;
+
+    // Distance to fault (m)
+    const distance = zTotal / zLoopPerMeter;
+
+    // Estimated pole number
+    const poleNumber = Math.round(distance / span);
+
+    resultBox.innerHTML = `
+      <p class="main-val">Distance to Fault: ${distance.toFixed(1)} m</p>
+      <p class="main-val">Estimated Pole: #${poleNumber}</p>
+      <hr style="border: 0; border-top: 1px solid #bfdbfe; margin: 10px 0;">
+      <p>Total Loop Impedance Z<sub>loop</sub>: <b>${zTotal.toFixed(3)} Ohm</b></p>
+      <p>Conductor Impedance Z<sub>0</sub>: <b>${z0Wire.toFixed(3)} Ohm/km</b></p>
+      <p style="font-size: 13px; color: #4b5563; margin-top: 8px;">
+        * Excludes transformer and supply feeder impedance (actual fault is typically 15–35 m closer).
+      </p>
+    `;
+  }
+</script>
+
+</body>
+</html>
